@@ -1,0 +1,18 @@
+{
+  "name": "tg-live-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram-бот, который общается как живой человек. core + адаптеры node/tgcloud.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node adapters/node/main.js",
+    "test": "node --test test/*.test.js",
+    "check": "node tools/check-core.js && node tools/check-config.js",
+    "sync": "node tools/sync-tgcloud.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

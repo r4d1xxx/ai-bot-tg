@@ -1,0 +1,22 @@
+// Единая точка входа в core: удобно импортировать из адаптеров и тестов.
+export * from './parse.js';
+export * from './chunk.js';
+export * from './redact.js';
+export * from './bytes.js';
+export * from './localtime.js';
+export * from './generations.js';
+export * from './bind.js';
+export * from './update.js';
+export * from './initiative.js';
+export * from './warmth.js';
+export * from './db.js';
+export * from './persona.js';
+export * from './prompt.js';
+export * from './llm.js';
+export * from './search.js';
+export * from './media.js';
+export * from './log.js';
+export * from './config-validate.js';
+export * from './status.js';
+export * from './commands.js';
+export { createBot } from './pipeline.js';
