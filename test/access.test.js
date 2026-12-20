@@ -61,3 +61,61 @@ test('гость: обычная болтовня и /whoami работают', 
   await fake.adapter.tasks.drain(bot.runTask, 50);
   assert.equal(lastSent(fake).text, 'ок');
 });
+
+// ------------------------------------------------------------- группы
+
+test('группа: без упоминания бот молчит', async () => {
+  const { bot, fake } = await boundBot();
+  const before = fake.sent.length;
+
+  await bot.handleUpdate({
+    update_id: 1,
+    message: {
+      message_id: 1,
+      from: { id: Number(OWNER) },
+      chat: { id: -500, type: 'group' },
+      date: 0,
+      text: 'просто болтаем между собой',
+    },
+  });
+
+  assert.equal(fake.sent.length, before);
+});
+
+test('группа: по @упоминанию бот отвечает', async () => {
+  const { bot, fake } = await boundBot();
+
+  await bot.handleUpdate({
+    update_id: 1,
+    message: {
+      message_id: 1,
+      from: { id: Number(OWNER) },
+      chat: { id: -500, type: 'group' },
+      date: 0,
+      text: '@my_bot привет',
+      entities: [{ type: 'mention', offset: 0, length: 7 }],
+    },
+  });
+  await fake.adapter.tasks.drain(bot.runTask, 50);
+
+  assert.equal(fake.sent[fake.sent.length - 1].text, 'ок');
+});
+
+test('группа: реплай на сообщение бота тоже считается обращением', async () => {
+  const { bot, fake } = await boundBot();
+
+  await bot.handleUpdate({
+    update_id: 1,
+    message: {
+      message_id: 2,
+      from: { id: Number(OWNER) },
+      chat: { id: -500, type: 'group' },
+      date: 0,
+      text: 'а это на что?',
+      reply_to_message: { message_id: 1, from: { id: 42, is_bot: true } },
+    },
+  });
+  await fake.adapter.tasks.drain(bot.runTask, 50);
+
+  assert.equal(fake.sent[fake.sent.length - 1].text, 'ок');
+});

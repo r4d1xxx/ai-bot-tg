@@ -636,6 +636,12 @@ export function createBot(options) {
       warmth: tuning.warmth.base,
     });
 
+    // В группе не отвечаем на всё подряд: только по @упоминанию или реплаю
+    // на бота. Иначе бот в общем чате забивает разговор своими репликами.
+    if (ev.chatType !== 'private' && ev.addressed !== true && !cmd.isCommand) {
+      return { ignored: 'not_addressed' };
+    }
+
     // Личный чат разрешённого: запоминаем связку chat -> user, чтобы
     // canUseChat мог отличить его от группового чата и проверить доступ.
     if (ev.chatType === 'private' && (await repo.getState(db, 'chat_user:' + ev.chatId)) === null) {

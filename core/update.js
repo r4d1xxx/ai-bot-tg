@@ -116,8 +116,22 @@ export function normalizeUpdate(raw) {
     return null;
   }
 
+  // В группах бот отвечает не на всё: только когда его позвали по @имени
+  // или ответили на его сообщение. Данные для этого берём из апдейта.
+  const entities = Array.isArray(msg.entities)
+    ? msg.entities
+    : Array.isArray(msg.caption_entities)
+      ? msg.caption_entities
+      : [];
+  const mentioned = entities.some((entity) => entity.type === 'mention' || entity.type === 'text_mention');
+  const responseToBot =
+    msg.reply_to_message &&
+    msg.reply_to_message.from &&
+    msg.reply_to_message.from.is_bot === true;
+
   const event = {
     updateId: raw.update_id === undefined ? null : raw.update_id,
+    addressed: mentioned || Boolean(responseToBot),
     chatId: String(chat.id),
     chatType: chat.type,
     userId: String(from.id),
