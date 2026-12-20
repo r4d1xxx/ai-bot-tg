@@ -50,6 +50,18 @@ import * as repo from './db.js';
 
 const PARSE_MODE = 'HTML';
 
+// Команды, которые меняют настройки бота или других людей: их исполняет
+// только владелец. Гостю доступны болтовня и /whoami, /help, /status.
+const OWNER_ONLY_COMMANDS = [
+  'access',
+  'send',
+  'persona',
+  'heartbeat',
+  'model',
+  'mute',
+  'reset',
+];
+
 export function createBot(options) {
   const { adapter, getSecret, random, randomBytes, log } = options;
   const { api, db, fetch, kv, tasks, now } = adapter;
@@ -633,14 +645,19 @@ export function createBot(options) {
 
     // Команды управления доступом — только владелец: иначе разрешённый
     // пользователь мог бы выдать доступ кому угодно.
-    if (cmd.isCommand && (cmd.name === 'access' || cmd.name === 'send')) {
-      if (String(owner) === ev.userId) {
-        if (cmd.name === 'access') {
-          return manageAccess(ev, cmd);
-        }
+    // Команды управления — только владелец. Иначе гость мог бы через
+    // /persona set поменять персону во всех чатах сразу (она глобальная),
+    // а /access и /send вообще выдать себе или другим лишние права.
+    if (cmd.isCommand && OWNER_ONLY_COMMANDS.includes(cmd.name)) {
+      if (String(owner) !== ev.userId) {
+        return sendNotice(ev.chatId, texts.onlyOwner);
+      }
+      if (cmd.name === 'access') {
+        return manageAccess(ev, cmd);
+      }
+      if (cmd.name === 'send') {
         return sendAsBot(ev);
       }
-      return sendNotice(ev.chatId, texts.onlyOwner);
     }
 
     if (cmd.isCommand) {
