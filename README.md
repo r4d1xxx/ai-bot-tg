@@ -80,6 +80,20 @@ printf '%s\n' "$!" > bot.pid
 
 Если бот завершился сам с ошибкой 401/403/404 — код выхода будет `1`, это сигнал, что нужен правильный токен.
 
+### Резервная копия базы
+
+`data/` в git не попадает, а там вся память, warmth и привязка. Копия делается снимком (безопасно при работающем боте):
+
+```bash
+"$HOME/.local/opt/node/bin/node" tools/backup.js   # или npm run backup
+```
+
+Копии лежат в `backups/` (в git не попадают), хранятся последние `tuning.backup.keep` штук. Для ежедневного запуска по крону:
+
+```bash
+0 4 * * * cd /home/china/ai-bot && /opt/ZCode/zcode tools/backup.js >/dev/null 2>&1
+```
+
 ### Выложить на GitHub
 
 ```bash

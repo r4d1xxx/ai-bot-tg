@@ -11,7 +11,8 @@
     "start": "node adapters/node/main.js",
     "test": "node --test test/*.test.js",
     "check": "node tools/check-core.js && node tools/check-config.js",
-    "sync": "node tools/sync-tgcloud.js"
+    "sync": "node tools/sync-tgcloud.js",
+    "backup": "node tools/backup.js"
   },
   "dependencies": {},
   "devDependencies": {}

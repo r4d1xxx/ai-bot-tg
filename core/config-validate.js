@@ -55,6 +55,7 @@ const LIMITS = [
   'tgcloud.kvMaxBytes',
   'tgcloud.kvKeyMaxLen',
   'polling.limit',
+  'backup.keep',
   'link.timeoutMs',
   'link.maxBytes',
   'link.maxLinks',

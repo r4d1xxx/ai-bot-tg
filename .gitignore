@@ -6,3 +6,4 @@ data/
 bot.pid
 personas/*.md
 !personas/example.md
+backups/
