@@ -166,6 +166,7 @@ export const tuning = {
     voiceMaxBytes: 20 * 1024 * 1024,
     photoMaxBytes: 10 * 1024 * 1024,
     thumbMaxBytes: 10 * 1024 * 1024,   // превью видео/гифок для vision
+    videoMaxBytes: 20 * 1024 * 1024,   // видео целиком, если модель его понимает
     transcriptMaxChars: 4000,
     downloadTimeoutMs: 30 * second,
     boundaryPrefix: '----tgbot',
@@ -212,6 +213,7 @@ export const providers = {
       timeout: 45000,
       retries: 2,
       vision: true,
+      video: false,   // модель понимает видео целиком (video_url)? обычно нет
       audio: true,
       audio_model: 'whisper-1',
       // Некоторые прокси не принимают роль system. false = склеить промпт
@@ -228,6 +230,7 @@ export const providers = {
       timeout: 30000,
       retries: 1,
       vision: false,
+      video: false,
       audio: false,
     },
   },
@@ -288,6 +291,7 @@ export const texts = {
   warmHint: 'пиши живо, шути, оставляй крючок.',
   coldHint: 'ответь коротко, не навязывайся.',
   photoPrompt: 'что на картинке?',
+  videoPrompt: 'что на видео?',
   initiative: {
     question: 'напиши так, будто просто вспомнил(а) о человеке — короткий вопрос по делу или ни о чём.',
     thought: 'поделись короткой мыслью или наблюдением, как всплыло в голове.',

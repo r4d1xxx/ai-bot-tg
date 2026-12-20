@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS messages (
   kind TEXT,
   pending INTEGER,
   image TEXT,
+  video TEXT,
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages (chat_id, id);
@@ -159,7 +160,7 @@ export async function updateChat(db, chatId, patch) {
 
 export async function addMessage(db, message) {
   return db.run(
-    'INSERT INTO messages (chat_id, role, content, kind, pending, image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO messages (chat_id, role, content, kind, pending, image, video, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [
       String(message.chat_id),
       message.role,
@@ -167,6 +168,7 @@ export async function addMessage(db, message) {
       message.kind === undefined ? null : message.kind,
       message.pending ? 1 : 0,
       message.image === undefined ? null : message.image,
+      message.video === undefined ? null : message.video,
       message.created_at,
     ],
   );

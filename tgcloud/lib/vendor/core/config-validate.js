@@ -44,6 +44,7 @@ const LIMITS = [
   'media.voiceMaxBytes',
   'media.photoMaxBytes',
   'media.thumbMaxBytes',
+  'media.videoMaxBytes',
   'media.transcriptMaxChars',
   'logs.maxLen',
   'logs.keyMinLen',

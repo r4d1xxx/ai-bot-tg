@@ -4,3 +4,5 @@ data/
 *.log
 .npm/
 bot.pid
+personas/*.md
+!personas/example.md

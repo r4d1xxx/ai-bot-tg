@@ -441,6 +441,7 @@ export function createBot(options) {
 
     let text = ev.text;
     let image = null;
+    let video = null;
     let note = '';
 
     // B7 — вложения: голос, фото, видео, стикеры, гифки, файлы, гео, контакты.
@@ -474,10 +475,26 @@ export function createBot(options) {
       }
       image = await loadVisionImage(ev, profile, chatId);
       note = attachmentNote(ev, texts.mediaNote, image !== null);
+    } else if (ev.kind === 'video' && profile.video === true && ev.fileId !== null) {
+      // Модель понимает видео целиком (video_url) — отдаём файл, а не кадр.
+      const file = await api.getFileContent(ev.fileId, { maxBytes: tuning.media.videoMaxBytes });
+      if (file.ok && typeof file.base64 === 'string' && file.base64.length > 0) {
+        video = {
+          mime: file.mime === undefined || file.mime === null ? 'video/mp4' : file.mime,
+          base64: file.base64,
+        };
+      } else {
+        log.error('video_download_failed', describeApiError(file.error), { chat_id: chatId });
+      }
+      note = attachmentNote(ev, texts.mediaNote, video !== null);
+      if (video === null) {
+        // Не скачалось целиком — хотя бы превью-кадр, если модель видит картинки.
+        image = await loadVisionImage(ev, profile, chatId);
+      }
     } else if (ev.kind === 'sticker' || ev.kind === 'animation'
       || ev.kind === 'video' || ev.kind === 'video_note') {
       // У фото и стикера картинка — сам файл, у видео и гифки — только превью
-      // (один кадр): видео модель не смотрит.
+      // (один кадр), если модель не умеет видео целиком.
       image = await loadVisionImage(ev, profile, chatId);
       note = attachmentNote(ev, texts.mediaNote, image !== null);
     } else if (ev.kind === 'document' || ev.kind === 'location' || ev.kind === 'contact') {
@@ -516,6 +533,7 @@ export function createBot(options) {
       kind: ev.kind,
       pending: 1,
       image: image === null ? null : JSON.stringify(image),
+      video: video === null ? null : JSON.stringify(video),
       created_at: t,
     });
     await bumpUsage('message', chatId, 1);
@@ -611,11 +629,12 @@ export function createBot(options) {
     return text.slice(0, tuning.glue.maxChars);
   }
 
-  function firstImage(rows) {
+  // Первое вложение нужного вида из пачки: image или video (JSON в колонке).
+  function firstMedia(rows, column) {
     for (const row of rows) {
-      if (row.image) {
+      if (row[column]) {
         try {
-          return JSON.parse(row.image);
+          return JSON.parse(row[column]);
         } catch (err) {
           return null;
         }
@@ -872,7 +891,8 @@ export function createBot(options) {
       summary: summaryAfter === undefined ? chat.summary : summaryAfter,
       history,
       userText: joinPending(pending),
-      image: firstImage(pending),
+      image: firstMedia(pending, 'image'),
+      video: firstMedia(pending, 'video'),
     });
 
     const ctx = {
@@ -913,6 +933,7 @@ export function createBot(options) {
       kind: 'text',
       pending: 0,
       image: null,
+      video: null,
       created_at: t,
     });
 

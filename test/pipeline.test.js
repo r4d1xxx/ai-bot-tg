@@ -1339,6 +1339,45 @@ test('доступ: /access add не работает для владельца 
   assert.equal(lastSent(fake).text, texts.accessOwnerImmutable);
 });
 
+test('вложение: видео целиком уходит video_url, если модель умеет видео', async () => {
+  const { fetchImpl, calls } = routerFetch([['chat/completions', () => llmReply('видел')]]);
+  const { bot, fake } = createTestBot({
+    fetch: fetchImpl,
+    files: { v1: { bytes: new Uint8Array([7, 7]), base64: 'Bwc=', mime: 'video/mp4' } },
+  });
+  await bindOwner(bot);
+  // Чат создаётся первым сообщением, поэтому включаем видео после него.
+  await bot.handleUpdate(messageUpdate(CHAT, OWNER, 'привет'));
+  await fake.drainSend();
+  const chat = await bot.getChat(CHAT);
+  const profile = await bot.resolveProfile(chat);
+  profile.video = true;
+
+  await bot.handleUpdate(mediaUpdate({ video: { file_id: 'v1', duration: 9 } }));
+  await fake.adapter.tasks.drain(bot.runTask, 20);
+
+  const last = await lastUserContent(calls);
+  assert.equal(Array.isArray(last.content), true);
+  assert.equal(last.content[1].type, 'video_url');
+  assert.equal(last.content[1].video_url.url, 'data:video/mp4;base64,Bwc=');
+});
+
+test('вложение: без поддержки видео модель получает превью-кадр', async () => {
+  const { fetchImpl, calls } = routerFetch([['chat/completions', () => llmReply('ок')]]);
+  const { bot, fake } = createTestBot({
+    fetch: fetchImpl,
+    files: { p1: { bytes: new Uint8Array([9]), base64: 'CQ==', mime: 'image/jpeg' } },
+  });
+  await bindOwner(bot);
+
+  await bot.handleUpdate(mediaUpdate({ video: { file_id: 'v1', duration: 9, thumb: { file_id: 'p1' } } }));
+  await fake.adapter.tasks.drain(bot.runTask, 20);
+
+  const last = await lastUserContent(calls);
+  assert.equal(Array.isArray(last.content), true);
+  assert.equal(last.content[1].type, 'image_url', 'видео не поддержано — идёт кадр');
+});
+
 // ------------------------------------------------------- изоляция чатов
 
 test('память не смешивается между чатами', async () => {

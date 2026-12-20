@@ -32,6 +32,7 @@ export const EXPECTED_COLUMNS = {
     'warmth',
     'gap_min',
   ],
+  messages: ['chat_id', 'role', 'content', 'kind', 'pending', 'image', 'video', 'created_at'],
   chats: [
     'chat_id',
     'persona',

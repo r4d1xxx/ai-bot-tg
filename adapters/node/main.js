@@ -72,6 +72,10 @@ function applyEnvOverrides(configObject, e) {
   if (typeof e.LLM_AUDIO === 'string') {
     profile.audio = e.LLM_AUDIO !== 'false' && e.LLM_AUDIO !== '0';
   }
+  // Понимает ли модель видео целиком (video_url). У большинства нет.
+  if (typeof e.LLM_VIDEO === 'string') {
+    profile.video = e.LLM_VIDEO !== 'false' && e.LLM_VIDEO !== '0';
+  }
   if (typeof e.LLM_SYSTEM_ROLE === 'string' && e.LLM_SYSTEM_ROLE.length > 0) {
     profile.system_role = e.LLM_SYSTEM_ROLE !== 'false' && e.LLM_SYSTEM_ROLE !== '0';
   }

@@ -32,9 +32,11 @@ export function buildSystemPrompt(input) {
   return parts.filter((part) => typeof part === 'string' && part.length > 0).join('\n');
 }
 
-// История + текущая реплика пользователя (и картинка, если есть).
+// История + текущая реплика пользователя (и картинка/видео, если есть).
+// video приходит только от моделей, которые понимают видео целиком; иначе
+// pipeline кладёт превью-кадр в image.
 export function buildMessages(input) {
-  const { system, summary, history, userText, image } = input;
+  const { system, summary, history, userText, image, video } = input;
   const messages = [{ role: 'system', content: system }];
   if (summary) {
     messages.push({ role: 'system', content: 'память о прошлых сообщениях: ' + summary });
@@ -42,7 +44,16 @@ export function buildMessages(input) {
   for (const item of history) {
     messages.push({ role: item.role, content: item.content });
   }
-  if (image) {
+  if (video) {
+    // video_url: так видео принимают OpenAI-совместимые сервера (vLLM, OpenRouter).
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: userText.length > 0 ? userText : texts.videoPrompt },
+        { type: 'video_url', video_url: { url: 'data:' + video.mime + ';base64,' + video.base64 } },
+      ],
+    });
+  } else if (image) {
     messages.push({
       role: 'user',
       content: [
