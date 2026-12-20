@@ -3,12 +3,12 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tuning } from '../config/config.js';
+import { tuning, providers, texts, paths } from '../config/config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Ключи, которые читаются динамически (по имени из данных), а не литералом.
-const DYNAMIC = new Set(['weekdayCoef']);
+const DYNAMIC = new Set(['weekdayCoef', 'initiative', 'mediaNote', 'seed']);
 
 function listFiles(dir) {
   const files = [];
@@ -58,8 +58,9 @@ function isUsed(leaf) {
   return false;
 }
 
-export function findDeadKeys(config) {
+export function findDeadKeys(config, rootName) {
   const dead = [];
+  const root = rootName === undefined ? '' : rootName;
   const walk = (node, prefix) => {
     for (const key of Object.keys(node)) {
       const path = prefix === '' ? key : prefix + '.' + key;
@@ -79,20 +80,34 @@ export function findDeadKeys(config) {
       }
     }
   };
-  walk(config, '');
+  walk(config, root);
   return dead;
 }
 
 const isMain = process.argv[1] === fileURLToPath(import.meta.url);
 if (isMain) {
-  const dead = findDeadKeys(tuning);
-  if (dead.length === 0) {
-    console.log('config.tuning: мёртвых ключей нет');
-  } else {
-    console.log('МЁРТВЫЕ ключи config.tuning (нигде не читаются):');
+  // Раньше проверялся только tuning. Теперь и остальные секции: mёртвый ключ
+  // в providers/texts/paths выглядит так же безобидно, а ловится так же.
+  const sections = [
+    ['tuning', tuning],
+    ['providers', providers],
+    ['texts', texts],
+    ['paths', paths],
+  ];
+  let failed = false;
+  for (const [name, section] of sections) {
+    const dead = findDeadKeys(section, name);
+    if (dead.length === 0) {
+      console.log('config.' + name + ': мёртвых ключей нет');
+      continue;
+    }
+    failed = true;
+    console.log('МЁРТВЫЕ ключи config.' + name + ' (нигде не читаются):');
     for (const key of dead) {
       console.log('  ' + key);
     }
+  }
+  if (failed) {
     process.exit(1);
   }
 }

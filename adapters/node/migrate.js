@@ -32,7 +32,7 @@ export const EXPECTED_COLUMNS = {
     'warmth',
     'gap_min',
   ],
-  messages: ['chat_id', 'role', 'content', 'kind', 'pending', 'image', 'video', 'created_at'],
+  messages: ['chat_id', 'role', 'content', 'kind', 'pending', 'image', 'video', 'message_id', 'created_at'],
   chats: [
     'chat_id',
     'persona',

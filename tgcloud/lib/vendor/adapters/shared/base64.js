@@ -10,6 +10,7 @@ const SHIFT_1 = TRIPLE * SEXTET; // 18
 const SHIFT_2 = 2 * SEXTET; // 12
 const SHIFT_3 = SEXTET; // 6
 const BYTE = 8;
+const BYTE_MASK = (1 << BYTE) - 1; // 255: сколько влезает в один байт
 
 function sextet(value, shift) {
   return ALPHABET[(value >> shift) & MASK];
@@ -33,6 +34,40 @@ function pureBase64(bytes) {
     out += sextet(value, SHIFT_1) + sextet(value, SHIFT_2) + sextet(value, SHIFT_3) + '=';
   }
   return out;
+}
+
+// Обратное: base64 -> байты. Нужен, чтобы прочитать текст присланного файла:
+// api отдаёт base64, а модели нужна строка.
+export function decodeBase64(text) {
+  const source = String(text);
+  if (typeof Buffer !== 'undefined') {
+    return new Uint8Array(Buffer.from(source, 'base64'));
+  }
+  const clean = source.replace(/[^A-Za-z0-9+/]/g, '');
+  const sextets = [];
+  for (const char of clean) {
+    const index = ALPHABET.indexOf(char);
+    if (index >= 0) {
+      sextets.push(index);
+    }
+  }
+  const out = new Uint8Array(Math.floor((sextets.length * SEXTET) / BYTE));
+  let bits = 0;
+  let buffer = 0;
+  let offset = 0;
+  for (const value of sextets) {
+    buffer = (buffer << SEXTET) | value;
+    bits += SEXTET;
+    if (bits >= BYTE) {
+      bits -= BYTE;
+      out[offset] = (buffer >> bits) & BYTE_MASK;
+      offset += 1;
+      // Оставляем только недособранный хвост: иначе buffer растёт
+      // бесконечно и старшие биты теряются при сдвиге.
+      buffer &= (1 << bits) - 1;
+    }
+  }
+  return out.slice(0, offset);
 }
 
 export function encodeBase64(bytes) {

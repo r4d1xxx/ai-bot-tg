@@ -91,7 +91,120 @@ export function extractSearchTag(text, opts) {
   return { query: limit(query), rest, only };
 }
 
+// --- тег реакции <react>🔥</react> ---
+
+function reactTagPattern() {
+  return /<\s*react\s*>([\s\S]*?)<\s*\/\s*react\s*>/gi;
+}
+
+function anyReactTagPattern() {
+  return /<\s*\/?\s*react\s*>/gi;
+}
+
+// Убирает служебные теги реакции, включая незакрытые: юзеру они не нужны.
+// Незакрытый тег тянет за собой содержимое до конца ответа: эмодзи реакции
+// не должно остаться в тексте как «🔥».
+export function removeAllReactTags(text) {
+  if (typeof text !== 'string') {
+    return '';
+  }
+  return text
+    .replace(reactTagPattern(), '')
+    .replace(/<\s*react\s*>[\s\S]*$/i, '')
+    .replace(anyReactTagPattern(), '')
+    .trim();
+}
+
+// Достаём первую реакцию и остаток текста.
+// emoji: эмодзи или null. rest: текст для отправки. only: кроме реакции ничего
+// (тогда бот молчит и только ставит реакцию).
+// maxLength приходит из config.tuning.react: в core нет чисел.
+export function extractReactTag(text, maxLength) {
+  const source = typeof text === 'string' ? text : '';
+  const matches = [...source.matchAll(reactTagPattern())];
+  const rest = removeAllReactTags(source.replace(reactTagPattern(), '')).trim();
+  if (matches.length === 0) {
+    return { emoji: null, rest, only: false };
+  }
+  let emoji = matches[0][1].trim();
+  if (typeof maxLength === 'number' && maxLength > 0) {
+    emoji = emoji.slice(0, maxLength);
+  }
+  return { emoji: emoji.length > 0 ? emoji : null, rest, only: rest.length === 0 };
+}
+
 // Разбираем команду вида /name args... с ограничением числа аргументов.
+// --- тег факта <fact>человек любит кофе</fact> ---
+
+function factTagPattern() {
+  return /<\s*fact\s*>([\s\S]*?)<\s*\/\s*fact\s*>/gi;
+}
+
+// Убирает теги факта, включая незакрытые: юзеру они не нужны.
+export function stripFactTags(text) {
+  if (typeof text !== 'string') {
+    return '';
+  }
+  return text.replace(anyFactTagPattern(), '').trim();
+}
+
+function anyFactTagPattern() {
+  return /<\s*\/?\s*fact\s*>/gi;
+}
+
+// Все факты из ответа (обычно один) и остаток текста для юзера.
+// Содержимое парных тегов уходит только в факты, а не в ответ.
+export function extractFactTags(text) {
+  const source = typeof text === 'string' ? text : '';
+  const facts = [];
+  for (const match of source.matchAll(factTagPattern())) {
+    const fact = match[1].trim();
+    if (fact.length > 0) {
+      facts.push(fact);
+    }
+  }
+  const rest = stripFactTags(source.replace(factTagPattern(), ''))
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+  return { facts, rest };
+}
+
+// --- «живая» опечатка ---
+
+// Переставляет две соседние буквы в случайном месте длинного текста.
+// random01 — из pipeline (в core нет Math.random). Возвращает текст с
+// опечаткой либо null, если переставлять нечего (мало букв).
+export function makeTypo(text, random01, opts) {
+  const source = typeof text === 'string' ? text : '';
+  const windowStart = Math.floor(random01 * opts.swapWindow);
+  // Ищем две подряд идущие буквы (пробелы и знаки не трогаем).
+  const letter = /\p{L}/u;
+  const letters = [];
+  for (let i = 0; i < source.length; i += 1) {
+    // Пара букв подряд: i и следующий за ним символ (undefined — не буква).
+    if (letter.test(source[i]) && letter.test(source[i + 1])) {
+      letters.push(i);
+    }
+  }
+  if (letters.length === 0) {
+    return null;
+  }
+  // Берём позицию в пределах окна от начала, чтобы опечатка была в начале
+  // текста: её увидят, а не «где-то в конце».
+  let candidate = letters[0];
+  for (const index of letters) {
+    if (index <= windowStart) {
+      candidate = index;
+    }
+  }
+  // Переставляем пару: длина пары вычисляется, а не пишется числом.
+  const pair = [source[candidate], source[candidate + 1]];
+  const pairLength = pair.length;
+  const before = source.slice(0, candidate);
+  const after = source.slice(candidate + pairLength);
+  return before + pair[1] + pair[0] + after;
+}
+
 export function parseCommand(text, opts) {
   const source = typeof text === 'string' ? text : '';
   const tokens = source.trim().split(/\s+/);

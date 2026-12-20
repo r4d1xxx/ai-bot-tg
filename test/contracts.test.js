@@ -21,9 +21,15 @@ test('интерфейс адаптера — ровно { api, db, fetch, kv, t
   fake.close();
 });
 
-test('контракт api: sendMessage, sendChatAction, getFileContent', () => {
+test('контракт api: sendMessage, sendChatAction, getFileContent, реакции и правка', () => {
   const fake = createFakeAdapter({});
-  assert.deepEqual(Object.keys(fake.adapter.api).sort(), ['getFileContent', 'sendChatAction', 'sendMessage']);
+  assert.deepEqual(Object.keys(fake.adapter.api).sort(), [
+    'editMessageText',
+    'getFileContent',
+    'sendChatAction',
+    'sendMessage',
+    'setMessageReaction',
+  ]);
   fake.close();
 });
 

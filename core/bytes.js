@@ -16,6 +16,12 @@ export function utf8Bytes(str) {
   return new TextEncoder().encode(String(str));
 }
 
+// Байты -> строка UTF-8. fatal: false — битый байт не бросает исключение,
+// а превращается в замену: текст файла не обязан быть валидным UTF-8.
+export function utf8Text(bytes) {
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+}
+
 // Хеш FNV-1a на 32 бита с произвольным начальным значением.
 // Нужен для коротких ключей kv: длина ключа на платформе ограничена.
 export function hash32(str, seed) {

@@ -145,6 +145,11 @@ export const tuning = {
     keepRecent: 15,            // сколько последних оставляем как есть
     summaryMaxChars: 1500,
     contextMessages: 40,       // сколько сообщений уходит в промпт
+    facts: {
+      maxFacts: 40,            // сколько фактов о человеке держим
+      maxChars: 200,           // длина одного факта
+      inPrompt: 20,            // сколько последних уходит в промпт
+    },
   },
 
   // Провайдер LLM (общие правила; числа конкретного профиля — в providers).
@@ -167,9 +172,45 @@ export const tuning = {
     photoMaxBytes: 10 * 1024 * 1024,
     thumbMaxBytes: 10 * 1024 * 1024,   // превью видео/гифок для vision
     videoMaxBytes: 20 * 1024 * 1024,   // видео целиком, если модель его понимает
+    documentMaxBytes: 100 * 1024,      // текстовый файл читаем целиком до этого размера
+    documentMaxChars: 20000,          // и отдаём модели не больше этого текста
     transcriptMaxChars: 4000,
     downloadTimeoutMs: 30 * second,
     boundaryPrefix: '----tgbot',
+  },
+
+  // Реакции вместо ответа (тег <react>🔥</react>).
+  react: {
+    maxLength: 16,            // эмодзи бывают составными: обрезаем с запасом
+    chanceHint: true,         // подсказывать модели, что можно просто отреагировать
+  },
+
+  // Опечатка с правкой: редко, на длинном тексте, только в живости ради.
+  typo: {
+    chance: 0.05,             // шанс на одно сообщение
+    minChars: 200,            // короче не трогаем
+    editDelayMs: 1500,        // через сколько «исправить»
+    swapWindow: 60,           // в каком диапазоне искать буквы для перестановки
+    extraWordChance: 0.5,     // половина опечаток — добивка словом, а не перестановка
+    extraWords: ['ахах', 'ну', 'вот', 'кстати', 'ой'],
+  },
+
+  // «Вайб» дня: одно короткое настроение на день, чтобы инициативы были
+  // разнообразнее без правки персоны.
+  mood: {
+    chance: 0.7,              // шанс, что день вообще с настроением
+    maxChars: 120,
+    moodTtlMs: 24 * hour,      // старая запись сама истекает
+  },
+
+  // Чтение ссылок: если в тексте есть URL, подтягиваем <title> страницы.
+  link: {
+    timeoutMs: 8 * second,
+    maxBytes: 256 * 1024,     // больше заголовка нам не нужно, а тело читать вредно
+    maxLinks: 3,             // сколько ссылок из одного сообщения смотрим
+    maxTitleChars: 200,
+    titlePrefix: 'ссылка {url}: ',
+    unavailable: '(страница не открылась)',
   },
 
   // Наблюдаемость / логи.
@@ -252,6 +293,7 @@ export const tasks = {
   flush: 'flush',
   llmRetry: 'llm-retry',
   sendChunk: 'send-chunk',
+  fixTypo: 'fix-typo',
   warmup: 'warmup',
   tick: 'tick',
 };
@@ -289,6 +331,8 @@ export const texts = {
   searchHint:
     'если тебе не хватает свежих фактов, ответь ТОЛЬКО тегом <search>запрос</search> и больше ничем.',
   warmHint: 'пиши живо, шути, оставляй крючок.',
+  reactHint:
+    'если тема закрыта или тебе скинули мем/стикер, можно не писать ничего, а просто отреагировать: ответь ТОЛЬКО тегом <react>🔥</react> (один эмодзи). не злоупотребляй.',
   coldHint: 'ответь коротко, не навязывайся.',
   photoPrompt: 'что на картинке?',
   videoPrompt: 'что на видео?',
@@ -305,6 +349,11 @@ export const texts = {
   initiativeTail: 'не пиши приветствие заново, не упоминай, что ты бот.',
   summarizePrompt: 'сожми переписку в краткую память: кто о чём говорил, договорённости, важные детали. без воды.',
   summarizeSystem: 'ты сжимаешь переписку в краткую память.',
+  moodHeader: 'настроение сегодня: ',
+  moodTypes: ['сонный', 'бодрый', 'задумчивый', 'тёплый', 'взвинченный', 'спокойный'],
+  factsHint:
+    'если узнал о собеседнике что-то устойчивое (вкусы, привычки, факты о жизни), можешь дописать это тегом <fact>короткий факт</fact> в конец ответа. только важное и своими словами, не каждое сообщение.',
+  factsHeader: 'что ты знаешь о собеседнике:',
   searchResultsHint: 'ответь пользователю, не упоминай поиск.',
   refusal: 'привет! я пока не могу с тобой общаться — бот закрыт для посторонних.',
   start: 'привет! я на связи. пиши как есть, я отвечу живо.',
@@ -346,6 +395,9 @@ export const texts = {
     videoNote: '[пользователь прислал кружок-видеосообщение{duration}{q}]',
     previewSuffix: ', видно только превью (один кадр)',
     document: '[пользователь прислал файл {name}{mime}]',
+    documentRead: '[файл {name}{mime}, содержимое ниже]',
+    documentTruncated: '…[файл обрезан, прочитано {chars} символов]',
+    documentFailed: '[файл {name}{mime}: прочитать не получилось]',
     location: '[пользователь прислал геолокацию: {lat}, {lon}]',
     contact: '[пользователь прислал контакт: {name} {phone}]',
     noName: 'без имени',
@@ -376,6 +428,26 @@ export const texts = {
   accessStarted: ' — чат начат',
   accessNotStarted: ' — ещё не написал боту',
   whoamiOwner: 'ты владелец. твой id: {id}',
+  // Подсказки и ответы команд (раньше были захардкожены в core/commands.js).
+  muteHelp: 'укажи минуты: /mute 30',
+  modelList:
+    'профиль: {current}\nдоступные: {names}\n/model <имя>',
+  modelDefault: '(из персоны)',
+  modelUnknown: 'нет такого профиля: {name}',
+  modelSet: 'профиль: {name}',
+  personaList:
+    'персона: {current}\nдоступные: {names}\n/persona use <имя>\n/persona set <имя> <system|heartbeat|model_profile> <текст>',
+  personaUnknown: 'нет такой персоны: {name}',
+  personaSet: 'персона: {name}',
+  personaSetHelp: 'формат: /persona set <имя> <system|heartbeat|model_profile> <текст>',
+  personaUpdated: 'персона {name}: поле {field} обновлено',
+  personaHelp: 'не понимаю. /persona — справка',
+  heartbeatSet: 'heartbeat обновлён',
+  heartbeatNow: 'инициатива: {result}',
+  heartbeatSent: 'отправлена',
+  heartbeatSkipped: 'пропуск ({reason})',
+  heartbeatInfo:
+    'heartbeat: {text}\n/heartbeat set <текст>\n/heartbeat now — запустить сейчас',
   whoamiGuest: 'твой id: {id}',
 };
 

@@ -8,7 +8,7 @@ const PERSONA_FIELDS = ['system', 'heartbeat', 'model_profile'];
 async function handleMute(bot, chatId, args) {
   const minutes = Number(args[0]);
   if (!Number.isFinite(minutes) || minutes <= 0) {
-    return bot.sendNotice(chatId, 'укажи минуты: /mute 30');
+    return bot.sendNotice(chatId, texts.muteHelp);
   }
   await bot.updateChat(chatId, { muted_until: bot.now() + Math.round(minutes * tuning.time.minute) });
   return bot.sendNotice(chatId, texts.muted.replace('{minutes}', String(minutes)));
@@ -17,18 +17,23 @@ async function handleMute(bot, chatId, args) {
 async function handleModel(bot, chatId, args) {
   const chat = await bot.getChat(chatId);
   if (args.length === 0) {
-    const current = chat.model_profile === null || chat.model_profile === undefined ? '(из персоны)' : chat.model_profile;
+    const current =
+      chat.model_profile === null || chat.model_profile === undefined
+        ? texts.modelDefault
+        : chat.model_profile;
     return bot.sendNotice(
       chatId,
-      'профиль: ' + current + '\nдоступные: ' + Object.keys(providers.profiles).join(', ') + '\n/model <имя>',
+      texts.modelList
+        .replace('{current}', current)
+        .replace('{names}', Object.keys(providers.profiles).join(', ')),
     );
   }
   const name = args[0];
   if (!providers.profiles[name]) {
-    return bot.sendNotice(chatId, 'нет такого профиля: ' + name);
+    return bot.sendNotice(chatId, texts.modelUnknown.replace('{name}', name));
   }
   await bot.updateChat(chatId, { model_profile: name });
-  return bot.sendNotice(chatId, 'профиль: ' + name);
+  return bot.sendNotice(chatId, texts.modelSet.replace('{name}', name));
 }
 
 async function handlePersona(bot, chatId, args) {
@@ -40,10 +45,7 @@ async function handlePersona(bot, chatId, args) {
     const names = await bot.listPersonas();
     return bot.sendNotice(
       chatId,
-      'персона: ' + persona.name +
-        '\nдоступные: ' + names.join(', ') +
-        '\n/persona use <имя>' +
-        '\n/persona set <имя> <system|heartbeat|model_profile> <текст>',
+      texts.personaList.replace('{current}', persona.name).replace('{names}', names.join(', ')),
     );
   }
 
@@ -51,17 +53,17 @@ async function handlePersona(bot, chatId, args) {
     const name = args[1];
     const persona = name === undefined ? null : await bot.loadPersona(name);
     if (!persona) {
-      return bot.sendNotice(chatId, 'нет такой персоны: ' + (name === undefined ? '' : name));
+      return bot.sendNotice(chatId, texts.personaUnknown.replace('{name}', name === undefined ? '' : name));
     }
     await bot.updateChat(chatId, { persona: name });
-    return bot.sendNotice(chatId, 'персона: ' + name);
+    return bot.sendNotice(chatId, texts.personaSet.replace('{name}', name));
   }
 
   if (sub === 'set') {
     const name = args[1];
     const field = args[tuning.tech.personaFieldIndex];
     if (name === undefined || field === undefined || PERSONA_FIELDS.indexOf(field) < 0) {
-      return bot.sendNotice(chatId, 'формат: /persona set <имя> <system|heartbeat|model_profile> <текст>');
+      return bot.sendNotice(chatId, texts.personaSetHelp);
     }
     const value = args.slice(tuning.tech.personaPrefixWords).join(' ');
     const existing = await bot.loadPersona(name);
@@ -71,10 +73,10 @@ async function handlePersona(bot, chatId, args) {
         : Object.assign({}, existing);
     persona[field] = value;
     await bot.savePersona(persona);
-    return bot.sendNotice(chatId, 'персона ' + name + ': поле ' + field + ' обновлено');
+    return bot.sendNotice(chatId, texts.personaUpdated.replace('{name}', name).replace('{field}', field));
   }
 
-  return bot.sendNotice(chatId, 'не понимаю. /persona — справка');
+  return bot.sendNotice(chatId, texts.personaHelp);
 }
 
 async function handleHeartbeat(bot, chatId, args) {
@@ -85,19 +87,19 @@ async function handleHeartbeat(bot, chatId, args) {
     const value = args.slice(1).join(' ');
     const next = Object.assign({}, persona, { heartbeat: value });
     await bot.savePersona(next);
-    return bot.sendNotice(chatId, 'heartbeat обновлён');
+    return bot.sendNotice(chatId, texts.heartbeatSet);
   }
 
   if (args[0] === 'now') {
     const result = await bot.forceInitiative(chatId);
-    const tail = result.skipped === undefined ? 'отправлена' : 'пропуск (' + result.skipped + ')';
-    return bot.sendNotice(chatId, 'инициатива: ' + tail);
+    const tail =
+      result.skipped === undefined
+        ? texts.heartbeatSent
+        : texts.heartbeatSkipped.replace('{reason}', String(result.skipped));
+    return bot.sendNotice(chatId, texts.heartbeatNow.replace('{result}', tail));
   }
 
-  return bot.sendNotice(
-    chatId,
-    'heartbeat: ' + persona.heartbeat + '\n/heartbeat set <текст>\n/heartbeat now — запустить сейчас',
-  );
+  return bot.sendNotice(chatId, texts.heartbeatInfo.replace('{text}', persona.heartbeat));
 }
 
 async function handleInitiative(bot, chatId, args) {

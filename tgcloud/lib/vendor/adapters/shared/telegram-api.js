@@ -101,12 +101,47 @@ export function createApi({ fetch, token }) {
         payload.parse_mode = opts.parseMode;
       }
       const result = await call('sendMessage', payload);
-      return result.ok ? { ok: true } : { ok: false, error: result.error };
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+      const messageId = result.result && result.result.message_id !== undefined
+        ? result.result.message_id
+        : null;
+      return { ok: true, messageId };
     },
 
     async sendChatAction(chatId, action) {
       const result = await call('sendChatAction', { chat_id: chatId, action });
       return result.ok ? { ok: true } : { ok: false, error: result.error };
+    },
+
+    // Реакция на сообщение вместо ответа. Эмодзи может быть пустым: так
+    // Telegram снимает реакцию.
+    async setMessageReaction(chatId, messageId, emoji) {
+      const reaction = emoji.length === 0 ? [] : [{ type: 'emoji', emoji }];
+      const result = await call('setMessageReaction', {
+        chat_id: chatId,
+        message_id: messageId,
+        reaction,
+      });
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+    },
+
+    // Правка уже отправленного сообщения (для «опечатки» и добивки).
+    async editMessageText(chatId, messageId, text, opts) {
+      const payload = { chat_id: chatId, message_id: messageId, text };
+      if (opts && opts.parseMode) {
+        payload.parse_mode = opts.parseMode;
+      }
+      const result = await call('editMessageText', payload);
+      if (result.ok) {
+        return { ok: true };
+      }
+      // «message is not modified» — не ошибка: текст уже такой.
+      if (result.error && String(result.error.description).includes('not modified')) {
+        return { ok: true, unchanged: true };
+      }
+      return { ok: false, error: result.error };
     },
 
     // Скачивание файла: до maxBytes, отдаём и байты, и base64.

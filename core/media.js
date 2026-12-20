@@ -5,6 +5,29 @@ import { concatBytes, utf8Bytes } from './bytes.js';
 import { redactError } from './redact.js';
 import { timeoutSignal } from './llm.js';
 
+// Mime, которые можно прочитать как текст. Список, а не регулярка: так
+// видно, что именно поддерживается, и легко дописать своё.
+const TEXT_MIMES = [
+  'application/json',
+  'application/xml',
+  'application/javascript',
+  'application/x-yaml',
+  'application/yaml',
+  'application/x-ndjson',
+];
+
+// Читаем ли этот тип как текст: text/* или известный текстовый application/*.
+export function isTextMime(mime) {
+  if (typeof mime !== 'string' || mime.length === 0) {
+    return false;
+  }
+  const base = mime.split(';')[0].trim().toLowerCase();
+  if (base.startsWith('text/')) {
+    return true;
+  }
+  return TEXT_MIMES.includes(base);
+}
+
 // fields: { имя: значение }, files: [{ name, filename, mime, bytes }]
 export function buildMultipart(fields, files, boundary) {
   const parts = [];

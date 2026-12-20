@@ -3,6 +3,8 @@
 // Чистый модуль: принимает объект конфига, ничего не импортирует из него.
 
 const CHANCES = [
+  'typo.chance',
+  'mood.chance',
   'initiative.hotChance',
   'initiative.nightChance',
   'initiative.base',
@@ -45,12 +47,24 @@ const LIMITS = [
   'media.photoMaxBytes',
   'media.thumbMaxBytes',
   'media.videoMaxBytes',
+  'media.documentMaxBytes',
+  'media.documentMaxChars',
   'media.transcriptMaxChars',
   'logs.maxLen',
   'logs.keyMinLen',
   'tgcloud.kvMaxBytes',
   'tgcloud.kvKeyMaxLen',
   'polling.limit',
+  'link.timeoutMs',
+  'link.maxBytes',
+  'link.maxLinks',
+  'link.maxTitleChars',
+  'mood.maxChars',
+  'mood.moodTtlMs',
+  'react.maxLength',
+  'typo.minChars',
+  'typo.editDelayMs',
+  'typo.swapWindow',
   'polling.timeoutSec',
 ];
 

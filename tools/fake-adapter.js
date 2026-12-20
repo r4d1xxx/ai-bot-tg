@@ -86,18 +86,38 @@ export function createFakeAdapter(options) {
 
   const sent = [];
   const actions = [];
+  const reactions = [];
+  const edits = [];
   const files = opts.files === undefined ? {} : opts.files;
 
   const api = {
     async sendMessage(chatId, text, extra) {
-      sent.push({ chatId, text, parseMode: extra && extra.parseMode ? extra.parseMode : null });
+      const messageId = sent.length + 1;
+      sent.push({ chatId, text, messageId, parseMode: extra && extra.parseMode ? extra.parseMode : null });
       if (opts.sendFails) {
         return { ok: false, error: { status: 400, description: opts.sendFails } };
       }
-      return { ok: true };
+      return { ok: true, messageId };
     },
     async sendChatAction(chatId, action) {
       actions.push({ chatId, action });
+      return { ok: true };
+    },
+    async setMessageReaction(chatId, messageId, emoji) {
+      reactions.push({ chatId, messageId, emoji });
+      if (opts.reactionFails) {
+        return { ok: false, error: { status: 400, description: opts.reactionFails } };
+      }
+      return { ok: true };
+    },
+    // Правка: у фейка у сообщения есть id, чтобы тест мог увидеть «изменено».
+    async editMessageText(chatId, messageId, text) {
+      const target = sent.find((item) => item.messageId === messageId);
+      if (!target) {
+        return { ok: false, error: { status: 400, description: 'message to edit not found' } };
+      }
+      target.text = text;
+      edits.push({ chatId, messageId, text });
       return { ok: true };
     },
     async getFileContent(fileId) {
@@ -136,6 +156,8 @@ export function createFakeAdapter(options) {
     adapter: { api, db, fetch: opts.fetch, kv, tasks, now },
     sent,
     actions,
+    reactions,
+    edits,
     queue,
     files,
     advance(ms) {

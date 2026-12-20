@@ -130,6 +130,23 @@ function plainResult(res) {
   return { ok: false, usedParseMode: null, error: errorText(res && res.error) };
 }
 
+// Отправляет текст и возвращает id сообщения (или null): id нужен, чтобы
+// потом отредактировать своё же сообщение («опечатка», добивка).
+// Форма результата прежняя, id отдаётся отдельно, а не добавляется в неё.
+export async function sendChunkForId(api, chatId, text, parseMode) {
+  try {
+    const res = parseMode === null || parseMode === undefined || parseMode === ''
+      ? await api.sendMessage(chatId, text, {})
+      : await api.sendMessage(chatId, toHtml(text), { parseMode });
+    if (res && res.ok === true) {
+      return { messageId: res.messageId === undefined ? null : res.messageId };
+    }
+  } catch (err) {
+    return { messageId: null };
+  }
+  return { messageId: null };
+}
+
 // Отправка с разметкой и откатом на plain при ошибке разметки.
 // Ошибка разметки может прийти двумя путями: структурированным ответом
 // { ok: false, error } и исключением (так ведёт себя часть адаптеров).

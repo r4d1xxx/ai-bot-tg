@@ -21,8 +21,10 @@ import {
   config,
 } from '../config/config.js';
 import { normalizeUpdate, attachmentNote } from './update.js';
-import { parseCommand, splitReplies, extractSearchTag, stripSearchTags, hasSearchTag } from './parse.js';
-import { chunkText, typingDelayMs, sendChunkWithFallback } from './chunk.js';
+import { utf8Text } from './bytes.js';
+import { decodeBase64 } from '../adapters/shared/base64.js';
+import { parseCommand, splitReplies, extractSearchTag, stripSearchTags, hasSearchTag, extractReactTag, makeTypo, extractFactTags } from './parse.js';
+import { chunkText, typingDelayMs, sendChunkWithFallback, sendChunkForId } from './chunk.js';
 import {
   currentGeneration,
   isStaleGeneration,
@@ -36,12 +38,14 @@ import { computeInitiative, rollInitiative, pickInitiativeType, toLogRow } from 
 import { constantTimeEqual, evaluateRateLimit, registerFailure, formatBindCode } from './bind.js';
 import { createLimiter, callLlm, backoffDelayMs } from './llm.js';
 import { serperSearch } from './search.js';
-import { transcribeAudio } from './media.js';
+import { transcribeAudio, isTextMime } from './media.js';
 import { buildSystemPrompt, buildMessages, buildInitiativeMessages, buildSummaryMessages } from './prompt.js';
 import { describeApiError } from './log.js';
 import { assertConfig } from './config-validate.js';
 import { handleCommand } from './commands.js';
 import { isOwner, hasAccess, canUseChat, listAccess, validUserId } from './access.js';
+import { describeLinks } from './link.js';
+import { listFacts, addFact } from './facts.js';
 import * as repo from './db.js';
 
 const PARSE_MODE = 'HTML';
@@ -104,6 +108,33 @@ export function createBot(options) {
       mime: file.mime === undefined || file.mime === null ? 'image/jpeg' : file.mime,
       base64: file.base64,
     };
+  }
+
+  // Текст присланного документа для модели. Только «plain» mime и
+  // небольшой размер: остальное остаётся пометкой с именем.
+  async function readDocumentText(ev, chatId) {
+    const meta = ev.meta === undefined ? {} : ev.meta;
+    const name = typeof meta.fileName === 'string' && meta.fileName.length > 0
+      ? meta.fileName
+      : texts.mediaNote.noName;
+    const mime = ev.mime === null || ev.mime === undefined ? '' : ev.mime;
+    const base = { name, mime: mime.length > 0 ? texts.mediaNote.mime.replace('{mime}', mime) : '' };
+    const readable = ev.fileId !== null && isTextMime(ev.mime);
+    if (!readable) {
+      return texts.mediaNote.document.replace('{name}', base.name).replace('{mime}', base.mime);
+    }
+    const file = await api.getFileContent(ev.fileId, { maxBytes: tuning.media.documentMaxBytes });
+    if (!file.ok || typeof file.base64 !== 'string') {
+      log.warn('document_read_failed', { chat_id: chatId, status: file.error && file.error.status });
+      return texts.mediaNote.documentFailed.replace('{name}', base.name).replace('{mime}', base.mime);
+    }
+    const raw = utf8Text(decodeBase64(file.base64));
+    const limit = tuning.media.documentMaxChars;
+    const body = raw.length > limit
+      ? raw.slice(0, limit) + '\n' + texts.mediaNote.documentTruncated.replace('{chars}', String(limit))
+      : raw;
+    return texts.mediaNote.documentRead.replace('{name}', base.name).replace('{mime}', base.mime)
+      + '\n' + body;
   }
 
   async function sendNotice(chatId, text) {
@@ -497,7 +528,11 @@ export function createBot(options) {
       // (один кадр), если модель не умеет видео целиком.
       image = await loadVisionImage(ev, profile, chatId);
       note = attachmentNote(ev, texts.mediaNote, image !== null);
-    } else if (ev.kind === 'document' || ev.kind === 'location' || ev.kind === 'contact') {
+    } else if (ev.kind === 'document') {
+      // Мелкий текстовый файл читаем: лог, заметка, json обсудимы, а не
+      // только названы. PDF и бинарь без библиотеки не разобрать.
+      note = await readDocumentText(ev, chatId);
+    } else if (ev.kind === 'location' || ev.kind === 'contact') {
       note = attachmentNote(ev, texts.mediaNote, false);
     }
 
@@ -534,6 +569,7 @@ export function createBot(options) {
       pending: 1,
       image: image === null ? null : JSON.stringify(image),
       video: video === null ? null : JSON.stringify(video),
+      message_id: ev.messageId,
       created_at: t,
     });
     await bumpUsage('message', chatId, 1);
@@ -810,8 +846,27 @@ export function createBot(options) {
   // Ответ -> куски -> outbox -> цепочка задач send-chunk.
   async function finalizeReply(ctx, content) {
     const chatId = ctx.chatId;
-    const clean = stripSearchTags(content).trim().slice(0, tuning.llm.maxContentChars);
     const R = tuning.reply;
+
+    // Реакция вместо ответа: <react>🔥</react>. Тег вырезаем всегда, чтобы он
+    // не дошёл до юзера; ставим реакцию только на сообщение юзера, если
+    // модель не написала ничего кроме неё.
+    const reacted = extractReactTag(content, tuning.react.maxLength);
+    if (reacted.emoji !== null && reacted.only && ctx.messageId !== undefined && ctx.messageId !== null) {
+      const res = await api.setMessageReaction(chatId, ctx.messageId, reacted.emoji);
+      if (!res.ok) {
+        log.warn('reaction_failed', { chat_id: chatId, error: res.error });
+      }
+    }
+
+    // Факты о человеке: модель дописывает их тегом <fact>. Юзеру они не идут,
+    // зато переживают суммаризацию истории.
+    const withFacts = extractFactTags(reacted.rest);
+    for (const fact of withFacts.facts) {
+      await addFact(db, chatId, fact, tuning.memory.facts);
+    }
+
+    const clean = stripSearchTags(withFacts.rest).trim().slice(0, tuning.llm.maxContentChars);
 
     const pieces = [];
     for (const part of splitReplies(clean, '|||')) {
@@ -821,6 +876,10 @@ export function createBot(options) {
     }
     if (pieces.length === 0) {
       await clearPendingLlm(chatId, ctx.id);
+      if (reacted.emoji !== null && reacted.only) {
+        // Юзер и так получил реакцию — молчим, это и задумано.
+        return { reacted: reacted.emoji };
+      }
       await sendNotice(chatId, texts.llmError);
       return { failed: 'empty_reply' };
     }
@@ -885,21 +944,41 @@ export function createBot(options) {
 
     const history = await repo.getRecentMessages(db, chatId, tuning.memory.contextMessages, ids);
     const system = await buildSystem(chat, searchAvailable());
+
+    // Если кинули ссылку, подтягиваем заголовок страницы: модель обсудит её,
+    // а не будет гадать по URL. Ошибка сети не мешает ответу.
+    const userText = joinPending(pending);
+    const linkLines = await describeLinks(fetch, userText);
+
+    const facts = await listFacts(db, chatId, tuning.memory.facts.inPrompt);
+    const factsText = facts.length === 0 ? '' : texts.factsHeader + '\n' + facts.join('\n');
+
     const messages = buildMessages({
       system,
       // P0 №5: иначе старые строки уже удалены, а ответ строится по старой сводке.
-      summary: summaryAfter === undefined ? chat.summary : summaryAfter,
+      summary: [summaryAfter === undefined ? chat.summary : summaryAfter, factsText]
+        .filter((part) => typeof part === 'string' && part.length > 0)
+        .join('\n'),
       history,
-      userText: joinPending(pending),
+      userText: linkLines.length === 0 ? userText : userText + '\n' + linkLines.join('\n'),
       image: firstMedia(pending, 'image'),
       video: firstMedia(pending, 'video'),
     });
+
+    // Реакцию ставим на последнее сообщение юзера из пачки.
+    let messageId = null;
+    for (const row of pending) {
+      if (row.message_id !== null && row.message_id !== undefined) {
+        messageId = row.message_id;
+      }
+    }
 
     const ctx = {
       id: chatId + ':' + now(),
       source: 'flush',
       chatId,
       gen,
+      messageId,
       attempt: 1,
       searched: false,
       searchAttempts: 0,
@@ -1013,6 +1092,10 @@ export function createBot(options) {
       return { failed: sent.error };
     }
 
+    // «Живая» опечатка: редко, только на длинном куске и только у настоящего
+    // ответа (не у служебных сообщений). Отправили с ошибкой, потом правим.
+    await maybeScheduleTypo(chatId, chunk.text);
+
     const nextIdx = payload.idx + 1;
     if (nextIdx >= outbox.chunks.length) {
       await finishOutbox(chatId, outbox);
@@ -1024,6 +1107,48 @@ export function createBot(options) {
       0,
     );
     return { sent: payload.idx };
+  }
+
+  // Опечатка: шлём сразу с перестановкой, а через editDelayMs «замечаем»
+  // и правим. Это косметика живости: любая ошибка правки не должна ломать
+  // доставку, поэтому только лог.
+  async function maybeScheduleTypo(chatId, text) {
+    const TY = tuning.typo;
+    if (TY.chance <= 0 || text.length < TY.minChars) {
+      return false;
+    }
+    const roll = random();
+    if (roll >= TY.chance) {
+      return false;
+    }
+    let fixed = text;
+    if (random() < TY.extraWordChance) {
+      const index = Math.floor(random() * TY.extraWords.length);
+      fixed = text + ' ' + TY.extraWords[index];
+    } else {
+      const typo = makeTypo(text, random(), { swapWindow: TY.swapWindow });
+      if (typo === null) {
+        return false;
+      }
+      fixed = typo;
+    }
+    const shown = await sendChunkForId(api, chatId, fixed, PARSE_MODE);
+    if (shown.messageId === null) {
+      return false;
+    }
+    await enqueue(taskNames.fixTypo, { chat_id: chatId, message_id: shown.messageId, text }, TY.editDelayMs);
+    return true;
+  }
+
+  async function fixTypo(payload) {
+    const res = await api.editMessageText(payload.chat_id, payload.message_id, payload.text, {
+      parseMode: PARSE_MODE,
+    });
+    if (!res.ok) {
+      log.warn('typo_edit_failed', { chat_id: payload.chat_id, error: res.error });
+      return { failed: 'edit' };
+    }
+    return { edited: payload.message_id };
   }
 
   // B4 — разогрев: второе сообщение. Задача обязана выйти, если юзер уже ответил.
@@ -1070,6 +1195,24 @@ export function createBot(options) {
       messages,
     };
     return runLlmStep(ctx);
+  }
+
+  // Настроение дня: один раз в сутки на чат. Без вызова LLM: короткая
+  // строка из готовых типов. Задача — разнообразить инициативы, а не
+  // тратить на это дневной бюджет (его и так ест сама инициатива).
+  async function ensureMood(chatId, day) {
+    const key = 'mood:' + chatId;
+    const saved = await kv.get(key);
+    if (saved && saved.day === day) {
+      return saved.text;
+    }
+    if (random() >= tuning.mood.chance) {
+      return null;
+    }
+    const types = texts.moodTypes;
+    const text = types[Math.floor(random() * types.length)].slice(0, tuning.mood.maxChars);
+    await kv.set(key, { day, text }, { ttlMs: tuning.mood.moodTtlMs });
+    return text;
   }
 
   // B4/B5 — тик cron: пересчёт шанса и строка в initiative_log для каждого чата.
@@ -1119,9 +1262,11 @@ export function createBot(options) {
 
       await repo.bumpUsage(db, day, chatId, 'initiative', 1);
       const history = await repo.getRecentMessages(db, chatId, tuning.memory.contextMessages, []);
+      const mood = await ensureMood(chatId, day);
       const system = await buildSystem(chat, false, local);
+      const systemWithMood = mood === null ? system : system + '\n' + texts.moodHeader + mood;
       const messages = buildInitiativeMessages({
-        system,
+        system: systemWithMood,
         summary: chat.summary,
         history,
         heartbeat: await heartbeatPrompt(chat),
@@ -1213,6 +1358,9 @@ export function createBot(options) {
     }
     if (name === taskNames.sendChunk) {
       return sendChunk(payload);
+    }
+    if (name === taskNames.fixTypo) {
+      return fixTypo(payload);
     }
     if (name === taskNames.warmup) {
       return warmup(payload);

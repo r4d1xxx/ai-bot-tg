@@ -20,6 +20,10 @@ export function buildSystemPrompt(input) {
   if (searchEnabled) {
     parts.push(texts.searchHint);
   }
+  if (tuning.react.chanceHint) {
+    parts.push(texts.reactHint);
+  }
+  parts.push(texts.factsHint);
   const hint = warmthHint(warmth);
   if (hint === 'warm') {
     parts.push(texts.warmHint);
