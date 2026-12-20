@@ -855,7 +855,6 @@ test('команды: /help /whoami /status /model /mute /reset /persona', async
   assert.ok(status.includes('персона:'));
   assert.ok(status.includes('warmth:'));
   assert.ok(status.includes('последние слагаемые:'));
-  assert.ok(status.includes('бюджет на сегодня:'));
 
   await bot.handleUpdate(messageUpdate(CHAT, OWNER, '/model fast'));
   assert.equal(lastSent(fake).text, 'профиль: fast');

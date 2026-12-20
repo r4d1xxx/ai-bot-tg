@@ -27,10 +27,6 @@ export function formatDuration(ms) {
   return parts.join(' ');
 }
 
-function left(used, limit) {
-  return Math.max(0, limit - used) + ' из ' + limit;
-}
-
 function deltasText(raw) {
   if (!raw) {
     return 'нет';
@@ -58,14 +54,10 @@ export async function buildStatusText(bot, chatId) {
   const chat = await bot.getChat(chatId);
   const profile = await bot.resolveProfile(chat);
   const persona = await bot.resolvePersona(chat);
-  const day = bot.dayKey();
 
   const local = bot.localNow();
   const decayed = applyDecay({ warmth: chat.warmth, anchorAt: chat.warmth_anchor, now: t });
   const totals = await repo.getUsageTotals(bot.db);
-  const llmToday = await repo.getUsage(bot.db, day, 'llm');
-  const initToday = await repo.getUsage(bot.db, day, 'initiative');
-  const searchToday = await repo.getUsage(bot.db, day, 'search');
 
   const lines = [
     'процесс работает: ' + formatDuration(t - num(await bot.getState('process_started_at'))),
@@ -80,9 +72,6 @@ export async function buildStatusText(bot, chatId) {
       ', ошибок: ' + num(totals.error) +
       ', инициатив: ' + num(totals.initiative) +
       ', поисков: ' + num(totals.search),
-    'бюджет на сегодня: LLM ' + left(llmToday, tuning.budget.llmCallsPerDay) +
-      ', инициативы ' + left(initToday, tuning.initiative.dailyLimit) +
-      ', поиски ' + left(searchToday, tuning.search.dailyLimit),
   ];
   return lines.join('\n');
 }
