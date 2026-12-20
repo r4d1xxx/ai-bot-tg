@@ -1,0 +1,19 @@
+# Тесты при каждом пуше. Node 24 нужен из-за node:sqlite.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Проверки (запреты в core/, мёртвые ключи конфига)
+        run: npm run check
+      - name: Тесты
+        run: npm test
